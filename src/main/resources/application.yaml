@@ -1,0 +1,79 @@
+spring:
+  application:
+    name: SystemIntegration
+
+  # ---------- Database (Postgres) ----------
+  # With ./gradlew bootTestRun, Testcontainers overrides these automatically.
+  # For a normal run (./gradlew bootRun), set them as environment variables.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://127.0.0.1:54333/app_db}
+    username: ${DB_USERNAME:app_user}
+    password: ${DB_PASSWORD:Password123!}          # never hard-code; env var only
+    hikari:
+      connection-timeout: 5000         # don't wait 30s for an unreachable DB
+      maximum-pool-size: 10
+
+  jpa:
+    open-in-view: false               # no lazy DB queries while rendering the HTTP response
+    hibernate:
+      ddl-auto: none                  # dev runs use "update" via TestcontainersConfiguration; Flyway in step 3
+    properties:
+      hibernate:
+        format_sql: true
+    # ---------- RabbitMQ ----------
+    rabbitmq:
+      host: ${RABBIT_HOST:localhost}
+      port: ${RABBIT_PORT:5672}
+      username: ${RABBIT_USERNAME}
+      password: ${RABBIT_PASSWORD}
+      connection-timeout: 5s
+      listener:
+        simple:
+          prefetch: 10                   # messages in flight per consumer
+          concurrency: 1
+          max-concurrency: 4
+          default-requeue-rejected: false  # failed message -> DLQ, never an infinite requeue loop
+          retry:                         # Roadmap step 2: bounded retry with backoff, then DLQ
+            enabled: true
+            max-retries: 2               # 1 attempt + 2 retries = 3 tries total
+            initial-interval: 1s
+            multiplier: 2.0              # 1s -> 2s ...
+            max-interval: 10s
+    # ---------- Redis (step 7) ----------
+    data:
+      redis:
+        host: ${REDIS_HOST:localhost}
+        port: ${REDIS_PORT:6379}
+        password: ${REDIS_PASSWORD:}
+        connect-timeout: 2s
+        timeout: 2s
+
+    # ---------- Spring Batch (step 8) ----------
+    batch:
+      job:
+        enabled: false                   # don't auto-run every job at startup; trigger explicitly
+
+    # ---------- OpenFeign (step 5): every external call must have timeouts ----------
+    cloud:
+      openfeign:
+        client:
+          config:
+            default:
+              connect-timeout: 2000      # ms
+              read-timeout: 5000         # ms
+  # ---------- Actuator ----------
+  management:
+    endpoints:
+      web:
+        exposure:
+          include: health,info,metrics
+    endpoint:
+      health:
+        show-details: always             # local learning only; use "when-authorized" in real environments
+
+  # ---------- Logging ----------
+  logging:
+    level:
+      com.example.systemintegration: DEBUG
+      org.springframework.amqp: INFO
+      # org.hibernate.SQL: DEBUG        # uncomment to see every SQL statement
