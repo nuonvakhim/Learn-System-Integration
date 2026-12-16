@@ -1,0 +1,83 @@
+{
+  "components" : {
+    "schemas" : {
+      "StockResponse" : {
+        "properties" : {
+          "available" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "product" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "available", "product" ],
+        "type" : "object"
+      }
+    }
+  },
+  "info" : {
+    "description" : "Read-only view of the stock. Stock changes only through events (order.created, order.cancelled); see inventory-events.asyncapi.json for what inventory publishes.",
+    "title" : "Inventory service API",
+    "version" : "1.0.0"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/api/stock" : {
+      "get" : {
+        "operationId" : "listStock",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/StockResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "List the stock of every product",
+        "tags" : [ "Stock" ]
+      }
+    },
+    "/api/stock/{product}" : {
+      "get" : {
+        "operationId" : "getStock",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "product",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StockResponse"
+                }
+              }
+            },
+            "description" : "The stock"
+          },
+          "404" : {
+            "description" : "Unknown product"
+          }
+        },
+        "summary" : "Read the stock of one product",
+        "tags" : [ "Stock" ]
+      }
+    }
+  },
+  "tags" : [ {
+    "description" : "How many of each product can still be ordered",
+    "name" : "Stock"
+  } ]
+}

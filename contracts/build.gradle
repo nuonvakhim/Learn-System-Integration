@@ -1,0 +1,13 @@
+plugins {
+    id 'java-library'
+}
+
+description = 'Step 10: the published contracts (OpenAPI for REST, AsyncAPI for events) and small helpers that test against them'
+
+// Used only from tests (testImplementation project(':contracts')): contracts are checked in the build, never at runtime.
+dependencies {
+    api 'tools.jackson.core:jackson-databind'          // Jackson 3, version from Boot's BOM
+    api 'com.networknt:json-schema-validator'           // JSON Schema validation (Apache-2.0), version pinned in the root build
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}

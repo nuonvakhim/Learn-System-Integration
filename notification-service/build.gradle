@@ -1,0 +1,37 @@
+plugins {
+    id 'org.springframework.boot'
+    id 'java-test-fixtures'   // FakeSmsGateway + Mailpit helpers, reused by system-tests
+}
+
+description = 'Notification service (Step 6): tells customers about their orders by email or SMS, built with Spring Integration'
+
+// No database and no outbox: this service only consumes events and calls outside systems (SMTP, an SMS API).
+// Step 7: Redis remembers which events were already handled (shared by all instances, with a TTL).
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'      // health + /actuator/integrationgraph
+    implementation project(':observability')   // Step 9: tracing, metrics, health defaults (shared module)
+    implementation 'org.springframework.boot:spring-boot-starter-integration'   // Spring Integration core + Java DSL
+    implementation 'org.springframework.boot:spring-boot-starter-mail'          // JavaMailSender (Jakarta Mail / Angus)
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'    // Step 7: idempotency store (Apache-2.0)
+    implementation 'org.springframework.boot:spring-boot-starter-rabbitmq'      // connection factory, RabbitTemplate
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'        // HTTP for actuator; RestClient
+    implementation 'org.springframework.boot:spring-boot-starter-restclient'    // Step 9: Boot's RestClient.Builder (observed: traceparent on every call)
+    implementation 'org.springframework.integration:spring-integration-amqp'    // Amqp.inboundAdapter(...)
+    implementation 'org.springframework.integration:spring-integration-http'    // Http.outboundGateway(...)
+    implementation 'org.springframework.integration:spring-integration-mail'    // Mail.outboundAdapter(...)
+    developmentOnly 'org.springframework.boot:spring-boot-devtools'
+
+    // Test fixtures: fakes of the outside world. WireMock is Apache-2.0; Testcontainers is MIT.
+    testFixturesApi 'org.wiremock:wiremock-standalone'      // version from the Spring Cloud BOM
+    testFixturesApi 'org.testcontainers:testcontainers'
+    testFixturesImplementation 'org.springframework:spring-web'
+    testFixturesImplementation 'tools.jackson.core:jackson-databind'
+
+    testImplementation project(':contracts')   // Step 10: AsyncAPI examples to test this consumer against
+    testImplementation 'org.springframework.boot:spring-boot-starter-rabbitmq-test'
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.springframework.integration:spring-integration-test'
+    testImplementation 'org.awaitility:awaitility'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-rabbitmq'
+}

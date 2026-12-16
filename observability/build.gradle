@@ -1,0 +1,19 @@
+plugins {
+    id 'java-library'
+}
+
+description = 'Step 9: observability defaults shared by every service (tracing, metrics, health). No business code.'
+
+dependencies {
+    // "api": a service that depends on this module gets these too, so the versions and choices live in ONE place.
+    // Micrometer Tracing bridged to OpenTelemetry; traces leave over OTLP when an endpoint is set (Apache-2.0).
+    api('org.springframework.boot:spring-boot-starter-opentelemetry') {
+        // We PULL metrics (Prometheus scrapes /actuator/prometheus). Without this exclusion, Boot would also PUSH
+        // them over OTLP to localhost:4318 every minute, and log a connection error each time nothing listens.
+        exclude group: 'io.micrometer', module: 'micrometer-registry-otlp'
+    }
+    api 'org.springframework.boot:spring-boot-starter-actuator'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'   // /actuator/prometheus (Apache-2.0)
+
+    compileOnly 'org.springframework.boot:spring-boot-starter-webmvc' // the response-header filter; every service has MVC
+}

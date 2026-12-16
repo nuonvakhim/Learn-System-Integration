@@ -35,3 +35,6 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### Step 8: local CSV import folders (order.import.inbox / processed) ###
+import/

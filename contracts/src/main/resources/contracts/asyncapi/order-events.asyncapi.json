@@ -1,0 +1,309 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Order events",
+    "version": "1.1.0",
+    "description": "Events published by order-service on the RabbitMQ topic exchange 'orders.events'. The routing key is the event type. Delivery is at-least-once (transactional outbox): consumers must be idempotent on eventId. Consumers must ignore fields they don't know (tolerant reader); the producer only ever adds fields within a version.\n\nDocument versions follow semver (a minor version only adds; a major version would break consumers). 1.0.0: order.confirmed v1. 1.1.0: order.confirmed v2 adds 'total' (amount + currency) and 'eventVersion'; 'totalPrice' is deprecated but still sent until every consumer reads 'total' (expand/contract).",
+    "contact": {
+      "name": "order-service team"
+    }
+  },
+  "defaultContentType": "application/json",
+  "servers": {
+    "local": {
+      "host": "localhost:5672",
+      "protocol": "amqp",
+      "description": "RabbitMQ started by runLocalSystem / Testcontainers"
+    }
+  },
+  "channels": {
+    "orderCreated": {
+      "address": "order.created",
+      "description": "A new order was accepted (REST API or nightly CSV import). Inventory reserves stock.",
+      "messages": {
+        "orderCreated": { "$ref": "#/components/messages/OrderCreated" }
+      },
+      "bindings": { "amqp": { "$ref": "#/components/channelBindings/ordersExchange" } }
+    },
+    "orderCancelled": {
+      "address": "order.cancelled",
+      "description": "Stock reserved for an order is no longer needed: the customer cancelled, or the payment was declined. Inventory releases the stock.",
+      "messages": {
+        "orderCancelled": { "$ref": "#/components/messages/OrderCancelled" }
+      },
+      "bindings": { "amqp": { "$ref": "#/components/channelBindings/ordersExchange" } }
+    },
+    "orderConfirmed": {
+      "address": "order.confirmed",
+      "description": "An order was paid and is final. During the move to v2 this channel can carry both versions: v1 messages may still sit in a queue, a dead-letter queue or the outbox when v2 is deployed.",
+      "messages": {
+        "orderConfirmedV2": { "$ref": "#/components/messages/OrderConfirmedV2" },
+        "orderConfirmedV1": { "$ref": "#/components/messages/OrderConfirmedV1" }
+      },
+      "bindings": { "amqp": { "$ref": "#/components/channelBindings/ordersExchange" } }
+    },
+    "orderRejected": {
+      "address": "order.rejected",
+      "description": "An order can't be completed (no stock, or the payment was declined).",
+      "messages": {
+        "orderRejected": { "$ref": "#/components/messages/OrderRejected" }
+      },
+      "bindings": { "amqp": { "$ref": "#/components/channelBindings/ordersExchange" } }
+    }
+  },
+  "operations": {
+    "sendOrderCreated": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/orderCreated" },
+      "messages": [ { "$ref": "#/channels/orderCreated/messages/orderCreated" } ]
+    },
+    "sendOrderCancelled": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/orderCancelled" },
+      "messages": [ { "$ref": "#/channels/orderCancelled/messages/orderCancelled" } ]
+    },
+    "sendOrderConfirmed": {
+      "action": "send",
+      "summary": "order-service sends only v2 now. v1 is listed on the channel for consumers, not sent any more.",
+      "channel": { "$ref": "#/channels/orderConfirmed" },
+      "messages": [ { "$ref": "#/channels/orderConfirmed/messages/orderConfirmedV2" } ]
+    },
+    "sendOrderRejected": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/orderRejected" },
+      "messages": [ { "$ref": "#/channels/orderRejected/messages/orderRejected" } ]
+    }
+  },
+  "components": {
+    "channelBindings": {
+      "ordersExchange": {
+        "is": "routingKey",
+        "exchange": { "name": "orders.events", "type": "topic", "durable": true, "autoDelete": false, "vhost": "/" },
+        "bindingVersion": "0.3.0"
+      }
+    },
+    "messages": {
+      "OrderCreated": {
+        "name": "OrderCreated",
+        "title": "Order created (v1)",
+        "payload": { "$ref": "#/components/schemas/OrderCreated" },
+        "examples": [
+          {
+            "name": "two keyboards",
+            "payload": {
+              "eventId": "0b7c6a3e-6f53-4c1e-9d55-0d7f4c1b2a01",
+              "orderId": 1001,
+              "customerName": "Dara",
+              "product": "Keyboard",
+              "quantity": 2,
+              "totalPrice": 51.00,
+              "occurredAt": "2026-12-16T09:00:00Z"
+            }
+          }
+        ]
+      },
+      "OrderCancelled": {
+        "name": "OrderCancelled",
+        "title": "Order cancelled (v1)",
+        "payload": { "$ref": "#/components/schemas/OrderCancelled" },
+        "examples": [
+          {
+            "name": "customer request",
+            "payload": {
+              "eventId": "0b7c6a3e-6f53-4c1e-9d55-0d7f4c1b2a02",
+              "orderId": 1001,
+              "customerName": "Dara",
+              "reason": "CUSTOMER_REQUEST",
+              "occurredAt": "2026-12-16T09:05:00Z"
+            }
+          },
+          {
+            "name": "payment declined",
+            "payload": {
+              "eventId": "0b7c6a3e-6f53-4c1e-9d55-0d7f4c1b2a03",
+              "orderId": 1002,
+              "customerName": "Sophea",
+              "reason": "PAYMENT_DECLINED",
+              "occurredAt": "2026-12-16T09:06:00Z"
+            }
+          }
+        ]
+      },
+      "OrderConfirmedV1": {
+        "name": "OrderConfirmedV1",
+        "title": "Order confirmed (v1, deprecated)",
+        "summary": "No longer sent. Consumers must still accept it while v1 messages can be in flight or replayed.",
+        "payload": { "$ref": "#/components/schemas/OrderConfirmedV1" },
+        "examples": [
+          {
+            "name": "v1 paid order",
+            "payload": {
+              "eventId": "0b7c6a3e-6f53-4c1e-9d55-0d7f4c1b2a04",
+              "orderId": 1001,
+              "customerName": "Dara",
+              "product": "Keyboard",
+              "quantity": 2,
+              "totalPrice": 51.00,
+              "paymentId": "pay-7f3a",
+              "occurredAt": "2026-12-16T09:01:00Z"
+            }
+          }
+        ]
+      },
+      "OrderConfirmedV2": {
+        "name": "OrderConfirmedV2",
+        "title": "Order confirmed (v2)",
+        "summary": "Adds the currency: 'total' = amount + currency. 'totalPrice' is still sent (deprecated) so v1 consumers keep working.",
+        "payload": { "$ref": "#/components/schemas/OrderConfirmedV2" },
+        "examples": [
+          {
+            "name": "v2 paid order",
+            "payload": {
+              "eventId": "0b7c6a3e-6f53-4c1e-9d55-0d7f4c1b2a05",
+              "eventVersion": 2,
+              "orderId": 1001,
+              "customerName": "Dara",
+              "product": "Keyboard",
+              "quantity": 2,
+              "totalPrice": 51.00,
+              "total": { "amount": 51.00, "currency": "USD" },
+              "paymentId": "pay-7f3a",
+              "occurredAt": "2026-12-16T09:01:00Z"
+            }
+          }
+        ]
+      },
+      "OrderRejected": {
+        "name": "OrderRejected",
+        "title": "Order rejected (v1)",
+        "payload": { "$ref": "#/components/schemas/OrderRejected" },
+        "examples": [
+          {
+            "name": "out of stock",
+            "payload": {
+              "eventId": "0b7c6a3e-6f53-4c1e-9d55-0d7f4c1b2a06",
+              "orderId": 1003,
+              "customerName": "Vanna",
+              "product": "Monitor",
+              "quantity": 50,
+              "reason": "OUT_OF_STOCK",
+              "occurredAt": "2026-12-16T09:02:00Z"
+            }
+          },
+          {
+            "name": "payment declined",
+            "payload": {
+              "eventId": "0b7c6a3e-6f53-4c1e-9d55-0d7f4c1b2a07",
+              "orderId": 1002,
+              "customerName": "Sophea",
+              "product": "Keyboard",
+              "quantity": 1,
+              "reason": "PAYMENT_DECLINED: insufficient funds",
+              "occurredAt": "2026-12-16T09:06:00Z"
+            }
+          }
+        ]
+      }
+    },
+    "schemas": {
+      "EventId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "Unique per event. Consumers deduplicate on it (at-least-once delivery)."
+      },
+      "OrderId": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 1
+      },
+      "Timestamp": {
+        "type": "string",
+        "format": "date-time",
+        "description": "When it happened (UTC, ISO-8601)."
+      },
+      "Money": {
+        "type": "object",
+        "required": ["amount", "currency"],
+        "properties": {
+          "amount": { "type": "number", "minimum": 0 },
+          "currency": { "type": "string", "pattern": "^[A-Z]{3}$", "description": "ISO-4217 code, e.g. USD" }
+        }
+      },
+      "OrderCreated": {
+        "type": "object",
+        "required": ["eventId", "orderId", "customerName", "product", "quantity", "totalPrice", "occurredAt"],
+        "properties": {
+          "eventId": { "$ref": "#/components/schemas/EventId" },
+          "orderId": { "$ref": "#/components/schemas/OrderId" },
+          "customerName": { "type": "string" },
+          "product": { "type": "string" },
+          "quantity": { "type": "integer", "format": "int32", "minimum": 1 },
+          "totalPrice": { "type": "number", "minimum": 0 },
+          "occurredAt": { "$ref": "#/components/schemas/Timestamp" }
+        }
+      },
+      "OrderCancelled": {
+        "type": "object",
+        "required": ["eventId", "orderId", "reason", "occurredAt"],
+        "properties": {
+          "eventId": { "$ref": "#/components/schemas/EventId" },
+          "orderId": { "$ref": "#/components/schemas/OrderId" },
+          "customerName": {
+            "type": ["string", "null"],
+            "description": "Added in Step 6; null in events published before that."
+          },
+          "reason": { "type": "string", "enum": ["CUSTOMER_REQUEST", "PAYMENT_DECLINED"] },
+          "occurredAt": { "$ref": "#/components/schemas/Timestamp" }
+        }
+      },
+      "OrderConfirmedV1": {
+        "type": "object",
+        "required": ["eventId", "orderId", "customerName", "product", "quantity", "totalPrice", "paymentId", "occurredAt"],
+        "properties": {
+          "eventId": { "$ref": "#/components/schemas/EventId" },
+          "orderId": { "$ref": "#/components/schemas/OrderId" },
+          "customerName": { "type": "string" },
+          "product": { "type": "string" },
+          "quantity": { "type": "integer", "format": "int32", "minimum": 1 },
+          "totalPrice": { "type": "number", "minimum": 0, "description": "Amount in USD (the currency was implicit in v1)." },
+          "paymentId": { "type": "string", "description": "The payment gateway's reference." },
+          "occurredAt": { "$ref": "#/components/schemas/Timestamp" }
+        }
+      },
+      "OrderConfirmedV2": {
+        "type": "object",
+        "required": ["eventId", "eventVersion", "orderId", "customerName", "product", "quantity", "totalPrice", "total", "paymentId", "occurredAt"],
+        "properties": {
+          "eventId": { "$ref": "#/components/schemas/EventId" },
+          "eventVersion": { "const": 2, "type": "integer", "format": "int32", "description": "Absent in v1 messages." },
+          "orderId": { "$ref": "#/components/schemas/OrderId" },
+          "customerName": { "type": "string" },
+          "product": { "type": "string" },
+          "quantity": { "type": "integer", "format": "int32", "minimum": 1 },
+          "totalPrice": {
+            "type": "number",
+            "minimum": 0,
+            "deprecated": true,
+            "description": "Deprecated: read total.amount. Still sent (same value as total.amount) until no consumer reads it; removing it is a breaking change (v3)."
+          },
+          "total": { "$ref": "#/components/schemas/Money" },
+          "paymentId": { "type": "string", "description": "The payment gateway's reference." },
+          "occurredAt": { "$ref": "#/components/schemas/Timestamp" }
+        }
+      },
+      "OrderRejected": {
+        "type": "object",
+        "required": ["eventId", "orderId", "customerName", "product", "quantity", "reason", "occurredAt"],
+        "properties": {
+          "eventId": { "$ref": "#/components/schemas/EventId" },
+          "orderId": { "$ref": "#/components/schemas/OrderId" },
+          "customerName": { "type": "string" },
+          "product": { "type": "string" },
+          "quantity": { "type": "integer", "format": "int32", "minimum": 1 },
+          "reason": { "type": "string", "description": "OUT_OF_STOCK, UNKNOWN_PRODUCT or 'PAYMENT_DECLINED: <gateway reason>'. Free text: don't switch on it." },
+          "occurredAt": { "$ref": "#/components/schemas/Timestamp" }
+        }
+      }
+    }
+  }
+}

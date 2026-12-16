@@ -1,0 +1,59 @@
+plugins {
+    id 'org.springframework.boot'
+    id 'java-test-fixtures'   // Step 5: src/testFixtures = test helpers that other modules (system-tests) can reuse
+}
+
+description = 'Order service: REST API for orders, publishes order events, reacts to stock events, charges payments'
+
+dependencies {
+    implementation project(':outbox')
+
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation project(':observability')   // Step 9: tracing, metrics, health defaults (shared module)
+    implementation 'org.springframework.boot:spring-boot-starter-batch-jdbc'  // Step 8: Spring Batch with a JDBC JobRepository (restartable)
+    implementation 'org.springframework.boot:spring-boot-starter-cache'       // Step 7: @Cacheable + cache metrics (Apache-2.0)
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'      // Step 3: versioned DB migrations (Apache-2.0)
+    implementation 'org.springframework.boot:spring-boot-starter-integration'
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
+    implementation 'org.springframework.boot:spring-boot-starter-rabbitmq'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    // Step 10: OpenAPI 3.1 at /v3/api-docs + Swagger UI at /swagger-ui.html, generated from the controllers (Apache-2.0)
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
+    implementation 'org.springframework.cloud:spring-cloud-starter-openfeign' // Step 5: declarative HTTP client (Apache-2.0)
+    // Step 9: Feign calls become observed (client span + traceparent header). Optional in Spring Cloud OpenFeign:
+    // without it, the trace silently stops at the payment gateway. Apache-2.0, version from the Spring Cloud BOM.
+    implementation 'io.github.openfeign:feign-micrometer'
+    // Step 5: retry + circuit breaker around the payment gateway (Apache-2.0). Version comes from the Spring Cloud BOM.
+    implementation 'io.github.resilience4j:resilience4j-circuitbreaker'
+    implementation 'io.github.resilience4j:resilience4j-retry'
+    implementation 'org.springframework.integration:spring-integration-amqp'
+    implementation 'org.springframework.integration:spring-integration-http'
+    implementation 'org.springframework.integration:spring-integration-jpa'
+    implementation 'org.springframework.integration:spring-integration-mail'
+    implementation 'org.springframework.integration:spring-integration-redis'
+    developmentOnly 'org.springframework.boot:spring-boot-devtools'
+    runtimeOnly 'org.postgresql:postgresql'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'                    // Flyway's Postgres support (Apache-2.0)
+
+    // Step 5: fake payment gateway (an HTTP stub server) for tests and local runs. WireMock is Apache-2.0;
+    // the "standalone" jar shades its own Jetty/Jackson/Guava, so it can't clash with Spring Boot's versions.
+    testFixturesApi 'org.wiremock:wiremock-standalone'      // version from the Spring Cloud BOM
+
+    testImplementation project(':contracts')   // Step 10: published OpenAPI/AsyncAPI contracts + checkers
+    testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-batch-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-redis-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-mail-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-rabbitmq-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.springframework.integration:spring-integration-test'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-rabbitmq'
+}

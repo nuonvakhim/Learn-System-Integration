@@ -1,1 +1,10 @@
 rootProject.name = 'SystemIntegration'
+
+// Step 4: one Gradle build, several independently deployable pieces.
+include 'outbox'             // shared infrastructure library (no business code)
+include 'observability'      // Step 9: shared observability defaults (tracing, metrics, health) for every service
+include 'contracts'          // Step 10: published API/event contracts (OpenAPI + AsyncAPI JSON) and contract-test helpers
+include 'order-service'      // Spring Boot app :8080, owns the "orders" database
+include 'inventory-service'  // Spring Boot app :8081, owns the "inventory" database
+include 'notification-service' // Step 6: Spring Integration app :8082, tells customers about their orders (no database)
+include 'system-tests'       // end-to-end tests + local launcher running all services together

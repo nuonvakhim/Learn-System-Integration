@@ -1,0 +1,136 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Inventory events",
+    "version": "1.0.0",
+    "description": "Events published by inventory-service on the RabbitMQ topic exchange 'inventory.events', in reply to order.created. The routing key is the event type. Delivery is at-least-once (transactional outbox): consumers must be idempotent on eventId and ignore fields they don't know.",
+    "contact": {
+      "name": "inventory-service team"
+    }
+  },
+  "defaultContentType": "application/json",
+  "servers": {
+    "local": {
+      "host": "localhost:5672",
+      "protocol": "amqp",
+      "description": "RabbitMQ started by runLocalSystem / Testcontainers"
+    }
+  },
+  "channels": {
+    "stockReserved": {
+      "address": "stock.reserved",
+      "description": "The stock for an order is reserved. Order-service charges the payment next.",
+      "messages": {
+        "stockReserved": { "$ref": "#/components/messages/StockReserved" }
+      },
+      "bindings": { "amqp": { "$ref": "#/components/channelBindings/inventoryExchange" } }
+    },
+    "stockRejected": {
+      "address": "stock.rejected",
+      "description": "The stock for an order could not be reserved. Order-service rejects the order.",
+      "messages": {
+        "stockRejected": { "$ref": "#/components/messages/StockRejected" }
+      },
+      "bindings": { "amqp": { "$ref": "#/components/channelBindings/inventoryExchange" } }
+    }
+  },
+  "operations": {
+    "sendStockReserved": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/stockReserved" },
+      "messages": [ { "$ref": "#/channels/stockReserved/messages/stockReserved" } ]
+    },
+    "sendStockRejected": {
+      "action": "send",
+      "channel": { "$ref": "#/channels/stockRejected" },
+      "messages": [ { "$ref": "#/channels/stockRejected/messages/stockRejected" } ]
+    }
+  },
+  "components": {
+    "channelBindings": {
+      "inventoryExchange": {
+        "is": "routingKey",
+        "exchange": { "name": "inventory.events", "type": "topic", "durable": true, "autoDelete": false, "vhost": "/" },
+        "bindingVersion": "0.3.0"
+      }
+    },
+    "messages": {
+      "StockReserved": {
+        "name": "StockReserved",
+        "title": "Stock reserved (v1)",
+        "payload": { "$ref": "#/components/schemas/StockReserved" },
+        "examples": [
+          {
+            "name": "two keyboards reserved",
+            "payload": {
+              "eventId": "5d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d501",
+              "orderId": 1001,
+              "product": "Keyboard",
+              "quantity": 2,
+              "occurredAt": "2026-12-16T09:00:01Z"
+            }
+          }
+        ]
+      },
+      "StockRejected": {
+        "name": "StockRejected",
+        "title": "Stock rejected (v1)",
+        "payload": { "$ref": "#/components/schemas/StockRejected" },
+        "examples": [
+          {
+            "name": "out of stock",
+            "payload": {
+              "eventId": "5d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d502",
+              "orderId": 1003,
+              "product": "Monitor",
+              "quantity": 50,
+              "reason": "OUT_OF_STOCK",
+              "occurredAt": "2026-12-16T09:02:01Z"
+            }
+          },
+          {
+            "name": "unknown product",
+            "payload": {
+              "eventId": "5d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d503",
+              "orderId": 1004,
+              "product": "Time machine",
+              "quantity": 1,
+              "reason": "UNKNOWN_PRODUCT",
+              "occurredAt": "2026-12-16T09:03:01Z"
+            }
+          }
+        ]
+      }
+    },
+    "schemas": {
+      "EventId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "Unique per event. Consumers deduplicate on it (at-least-once delivery)."
+      },
+      "StockReserved": {
+        "type": "object",
+        "required": ["eventId", "orderId", "product", "quantity", "occurredAt"],
+        "properties": {
+          "eventId": { "$ref": "#/components/schemas/EventId" },
+          "orderId": { "type": "integer", "format": "int64", "minimum": 1 },
+          "product": { "type": "string" },
+          "quantity": { "type": "integer", "format": "int32", "minimum": 1 },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "StockRejected": {
+        "type": "object",
+        "required": ["eventId", "orderId", "product", "quantity", "reason", "occurredAt"],
+        "properties": {
+          "eventId": { "$ref": "#/components/schemas/EventId" },
+          "orderId": { "type": "integer", "format": "int64", "minimum": 1 },
+          "product": { "type": "string" },
+          "quantity": { "type": "integer", "format": "int32", "minimum": 1 },
+          "reason": { "type": "string", "enum": ["OUT_OF_STOCK", "UNKNOWN_PRODUCT"] },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

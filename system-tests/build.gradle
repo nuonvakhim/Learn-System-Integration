@@ -1,0 +1,26 @@
+description = 'End-to-end tests of the whole system (order, inventory and notification services), plus a local launcher'
+
+dependencies {
+    testImplementation project(':order-service')
+    testImplementation project(':inventory-service')
+    testImplementation project(':notification-service')                                 // Step 6
+    testImplementation testFixtures(project(':order-service'))   // Step 5: FakePaymentGateway (WireMock)
+    testImplementation testFixtures(project(':notification-service'))  // Step 6: FakeSmsGateway, Mailpit
+    testImplementation project(':contracts')                         // Step 10: published OpenAPI contracts
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework:spring-web'              // RestClient: talk to the services over HTTP
+    testImplementation 'tools.jackson.core:jackson-databind'
+    testImplementation 'org.awaitility:awaitility'
+    testImplementation 'org.testcontainers:testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-rabbitmq'
+}
+
+// ./gradlew :system-tests:runLocalSystem   ->  containers + order :8080, inventory :8081, notification :8082
+tasks.register('runLocalSystem', JavaExec) {
+    group = 'application'
+    description = 'Starts Postgres x2, RabbitMQ, Redis and Mailpit in Docker, then the services on :8080, :8081 and :8082'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.example.systemintegration.system.LocalSystem'
+}
