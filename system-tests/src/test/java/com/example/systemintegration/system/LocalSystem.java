@@ -74,26 +74,42 @@ public final class LocalSystem implements AutoCloseable {
     public static LocalSystem start(int orderPort, int inventoryPort, int notificationPort,
                                     int paymentGatewayPort, int smsGatewayPort) {
         LocalSystem system = new LocalSystem();
-        Startables.deepStart(system.orderDb, system.inventoryDb, system.rabbit, system.redis, system.mailpit,
-                system.jaeger).join();
-        system.paymentGateway = FakePaymentGateway.start(paymentGatewayPort);
-        system.smsGateway = FakeSmsGateway.start(smsGatewayPort);
+        try {
+            system.startAll(orderPort, inventoryPort, notificationPort, paymentGatewayPort, smsGatewayPort);
+            return system;
+        } catch (RuntimeException startupFailure) {
+            // E.g. "Port 8081 was already in use". Without this, the WireMock servers (non-daemon threads) keep
+            // the JVM alive after main() has died, still holding their ports and the containers.
+            try {
+                system.close();
+            } catch (RuntimeException closeFailure) {
+                startupFailure.addSuppressed(closeFailure);
+            }
+            throw startupFailure;
+        }
+    }
 
-        system.inventoryService = new SpringApplicationBuilder(InventoryServiceApplication.class)
-                .run(system.args("inventory-service", inventoryPort, system.inventoryDb,
+    private void startAll(int orderPort, int inventoryPort, int notificationPort,
+                          int paymentGatewayPort, int smsGatewayPort) {
+        Startables.deepStart(orderDb, inventoryDb, rabbit, redis, mailpit, jaeger).join();
+        paymentGateway = FakePaymentGateway.start(paymentGatewayPort);
+        smsGateway = FakeSmsGateway.start(smsGatewayPort);
+
+        inventoryService = new SpringApplicationBuilder(InventoryServiceApplication.class)
+                .run(args("inventory-service", inventoryPort, inventoryDb,
                         // Don't load order-service's application.yaml, which is on the same classpath here.
                         "--spring.config.name=inventory-service"));
 
-        system.orderService = new SpringApplicationBuilder(OrderServiceApplication.class)
-                .run(system.args("order-service", orderPort, system.orderDb,
-                        "--spring.data.redis.host=" + system.redis.getHost(),
-                        "--spring.data.redis.port=" + system.redis.getMappedPort(6379),
-                        "--payment-gateway.url=" + system.paymentGateway.baseUrl(),
+        orderService = new SpringApplicationBuilder(OrderServiceApplication.class)
+                .run(args("order-service", orderPort, orderDb,
+                        "--spring.data.redis.host=" + redis.getHost(),
+                        "--spring.data.redis.port=" + redis.getMappedPort(6379),
+                        "--payment-gateway.url=" + paymentGateway.baseUrl(),
                         "--order.import.inbox=" + ORDER_IMPORT_INBOX,
                         "--order.import.processed=" + ORDER_IMPORT_PROCESSED));
 
-        system.notificationService = new SpringApplicationBuilder(NotificationServiceApplication.class)
-                .run(system.args("notification-service", notificationPort, null,
+        notificationService = new SpringApplicationBuilder(NotificationServiceApplication.class)
+                .run(args("notification-service", notificationPort, null,
                         "--spring.config.name=notification-service",
                         // One JVM = one classpath: the other services' jars (JDBC, the outbox library) are visible
                         // here, and their auto-configuration would try to give this service a database. In
@@ -103,12 +119,11 @@ public final class LocalSystem implements AutoCloseable {
                                 + "com.example.systemintegration.outbox.OutboxAutoConfiguration",
                         "--management.endpoints.web.exposure.include=health,info,metrics,prometheus,integrationgraph",
                         // Step 7: the same Redis as order-service; keys are prefixed with the service name
-                        "--spring.data.redis.host=" + system.redis.getHost(),
-                        "--spring.data.redis.port=" + system.redis.getMappedPort(6379),
-                        "--notification.smtp-host=" + system.mailpit.getHost(),
-                        "--notification.smtp-port=" + system.mailpit.smtpPort(),
-                        "--notification.sms-gateway-url=" + system.smsGateway.baseUrl()));
-        return system;
+                        "--spring.data.redis.host=" + redis.getHost(),
+                        "--spring.data.redis.port=" + redis.getMappedPort(6379),
+                        "--notification.smtp-host=" + mailpit.getHost(),
+                        "--notification.smtp-port=" + mailpit.smtpPort(),
+                        "--notification.sms-gateway-url=" + smsGateway.baseUrl()));
     }
 
     /** Connection settings come from the containers at runtime: random ports, generated dev credentials. */
@@ -196,9 +211,16 @@ public final class LocalSystem implements AutoCloseable {
     }
 
     public static void main(String[] args) throws InterruptedException {
-        LocalSystem system = start(8080, 8081, 8082, 8089, 8090);
+        // Fixed ports, so the curl commands below work. Override one that is taken on your machine, e.g.
+        // ./gradlew :system-tests:runLocalSystem -PinventoryPort=8083   (see system-tests/build.gradle)
+        int orderPort = Integer.getInteger("localSystem.orderPort", 8080);
+        int inventoryPort = Integer.getInteger("localSystem.inventoryPort", 8081);
+        int notificationPort = Integer.getInteger("localSystem.notificationPort", 8082);
+        LocalSystem system = start(orderPort, inventoryPort, notificationPort,
+                Integer.getInteger("localSystem.paymentGatewayPort", 8089),
+                Integer.getInteger("localSystem.smsGatewayPort", 8090));
         Runtime.getRuntime().addShutdownHook(new Thread(system::close));
-        System.out.printf("""
+        String banner = """
 
                 ===================== Local system is up =====================
                 order-service        : %s/api/orders
@@ -257,10 +279,15 @@ public final class LocalSystem implements AutoCloseable {
                   order.confirmed is v2 now: see "total" and "eventVersion" in the RabbitMQ UI or the email text
                 Press Ctrl+C to stop (containers are removed automatically).
                 ==============================================================
-                %n""", system.orderServiceUrl(), system.inventoryServiceUrl(), system.notificationServiceUrl(),
+                %n""".formatted(system.orderServiceUrl(), system.inventoryServiceUrl(), system.notificationServiceUrl(),
                 system.paymentGateway.baseUrl(), system.smsGateway.baseUrl(), system.mailpit.webUrl(),
                 system.rabbitManagementUrl(), system.redis.getHost() + ":" + system.redis.getMappedPort(6379),
                 system.jaegerUrl(), ORDER_IMPORT_INBOX, system.orderServiceUrl(), system.inventoryServiceUrl());
+        // The examples above are written for the default ports; show the ones actually in use.
+        System.out.print(banner
+                .replace("localhost:8080", "localhost:" + orderPort)
+                .replace("localhost:8081", "localhost:" + inventoryPort)
+                .replace("localhost:8082", "localhost:" + notificationPort));
         Thread.currentThread().join();
     }
 }

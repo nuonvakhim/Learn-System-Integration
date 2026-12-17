@@ -18,9 +18,16 @@ dependencies {
 }
 
 // ./gradlew :system-tests:runLocalSystem   ->  containers + order :8080, inventory :8081, notification :8082
+// A port taken on your machine? Override it:  ./gradlew :system-tests:runLocalSystem -PinventoryPort=8083
+// (also -PorderPort, -PnotificationPort, -PpaymentGatewayPort, -PsmsGatewayPort)
 tasks.register('runLocalSystem', JavaExec) {
     group = 'application'
     description = 'Starts Postgres x2, RabbitMQ, Redis and Mailpit in Docker, then the services on :8080, :8081 and :8082'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.example.systemintegration.system.LocalSystem'
+    ['orderPort', 'inventoryPort', 'notificationPort', 'paymentGatewayPort', 'smsGatewayPort'].each { name ->
+        if (project.hasProperty(name)) {
+            systemProperty "localSystem.$name", project.property(name)
+        }
+    }
 }
